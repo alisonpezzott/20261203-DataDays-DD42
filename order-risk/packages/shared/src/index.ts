@@ -1,7 +1,26 @@
 /**
- * Entity map shared by the data registration package and typed browser client.
+ * Browser-safe contracts shared by the data registration package and frontend.
  *
- * It remains empty while the data service is disabled. Data capabilities add
- * entity keys here so every runtime consumes the same schema contract.
+ * Keep each record shape aligned with its decorated runtime entity in
+ * `@rayfin-app/data`. This package must stay isomorphic, so do not import the
+ * decorated classes here.
  */
-export type UniversalAppSchema = Record<string, never>;
+export type OrderActionKind = 'Claim' | 'Escalate' | 'Note' | 'Close';
+export type OrderStatus = 'Open' | 'In progress' | 'Escalated' | 'Resolved';
+
+export interface OrderActionRecord {
+  id: string;
+  orderId: string;
+  action: OrderActionKind;
+  status: OrderStatus;
+  ownerName: string;
+  user_id: string;
+  deduplicationKey: string;
+  note?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type UniversalAppSchema = {
+  OrderAction: OrderActionRecord;
+};

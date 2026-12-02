@@ -15,9 +15,10 @@ services:
       - http://127.0.0.1:5174
       - https://dual-petal-49b69b751c-centralus.webapp.fabricapps.net
   data:
-    enabled: false
+    enabled: true
     path: packages/data
     buildCommand: npm run build
+    dialect: "mssql"
   staticHosting:
     enabled: true
     path: packages/frontend

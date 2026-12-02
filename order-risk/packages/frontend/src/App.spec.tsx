@@ -3,10 +3,25 @@ import type { VegaVisualProps } from '@microsoft/fabric-visuals';
 import { isDataTable } from '@microsoft/fabric-visuals-core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OrderActionRecord } from '@rayfin-app/shared';
 
 const queryMocks = vi.hoisted(() => ({
   useSemanticModelQuery: vi.fn(),
   querySemanticModel: vi.fn(),
+}));
+const actionMocks = vi.hoisted(() => ({
+  loadOrderActions: vi.fn(),
+  saveOrderAction: vi.fn(),
+}));
+
+vi.mock('@/hooks/auth.context', () => ({
+  useAuth: () => ({ session: { user: { id: 'user-1', email: 'alex@example.com' } } }),
+}));
+
+vi.mock('@/lib/order-actions', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/order-actions')>(),
+  loadOrderActions: actionMocks.loadOrderActions,
+  saveOrderAction: actionMocks.saveOrderAction,
 }));
 
 vi.mock('@/hooks/use-semantic-model-query', () => ({
@@ -109,6 +124,14 @@ const orderResult: SemanticModelQueryResult = {
 
 describe('Order Desk', () => {
   beforeEach(() => {
+    let records: OrderActionRecord[] = [];
+    actionMocks.loadOrderActions.mockReset();
+    actionMocks.saveOrderAction.mockReset();
+    actionMocks.loadOrderActions.mockImplementation(async () => [...records]);
+    actionMocks.saveOrderAction.mockImplementation(async (input: Omit<OrderActionRecord, 'id' | 'deduplicationKey' | 'createdAt' | 'updatedAt'>) => {
+      const now = new Date();
+      records = [...records, { ...input, id: String(records.length), deduplicationKey: String(records.length), createdAt: now, updatedAt: now }];
+    });
     queryMocks.useSemanticModelQuery.mockReset();
     queryMocks.useSemanticModelQuery.mockImplementation(
       ({ query }: { query: string }) => ({
@@ -142,9 +165,7 @@ describe('Order Desk', () => {
     expect(screen.getByLabelText('Priority')).toBeVisible();
     expect(screen.getByLabelText('Warehouse')).toBeVisible();
     expect(screen.getByLabelText('Risk reason')).toBeVisible();
-    expect(
-      screen.queryByRole('button', { name: /claim|escalate|close/i })
-    ).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Claim' })).toHaveLength(2);
   });
 
   it.each([
@@ -212,5 +233,56 @@ describe('Order Desk', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry queue' }));
     expect(await screen.findByText('Showing 1 of 2 flagged orders')).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('claims an order and filters to my orders', async () => {
+    render(<App />);
+    await screen.findByText('Showing 2 of 2 flagged orders');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Claim' })[0]);
+    await waitFor(() => expect(actionMocks.saveOrderAction).toHaveBeenCalledWith(expect.objectContaining({
+      orderId: 'SO-12192', action: 'Claim', status: 'In progress', ownerName: 'alex@example.com', user_id: 'user-1',
+    })));
+    await screen.findByText('alex@example.com');
+    expect(screen.getAllByRole('button', { name: 'Claim' })).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText('My orders'));
+    expect(screen.getByText('Showing 1 of 2 flagged orders')).toBeVisible();
+    expect(screen.queryByText('Beta Publishing')).toBeNull();
+  });
+
+  it('opens the notes panel when an order row is selected', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByText('Alpha Industries'));
+    expect(await screen.findByText('Order notes · SO-12192')).toBeVisible();
+  });
+
+  it('escalates, adds a note without changing status, and resolves an order', async () => {
+    render(<App />);
+    await screen.findByText('Showing 2 of 2 flagged orders');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Escalate' })[0]);
+    fireEvent.change(screen.getByLabelText('Reason for escalation'), { target: { value: 'Carrier response needed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save escalation' }));
+    await screen.findByText('Escalated orders: 1');
+    fireEvent.click(screen.getByRole('button', { name: 'SO-12192' }));
+    fireEvent.change(screen.getByLabelText('Add a note'), { target: { value: 'Called the carrier' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    await screen.findByText('Called the carrier');
+    expect(actionMocks.saveOrderAction).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'Note', status: 'Escalated' }));
+    expect(screen.getByText('Escalated orders: 1')).toBeVisible();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]);
+    fireEvent.change(screen.getByLabelText('Resolution'), { target: { value: 'Shipped' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve order' }));
+    await screen.findByText('Resolved today: 1');
+    expect(screen.queryByText('Alpha Industries')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Show resolved'));
+    expect(screen.getByText('Alpha Industries')).toBeVisible();
+  });
+
+  it('surfaces a failure to load action history instead of displaying invented statuses', async () => {
+    actionMocks.loadOrderActions.mockRejectedValueOnce(new Error('unavailable'));
+    render(<App />);
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load order actions");
+    expect(screen.queryByText('Alpha Industries')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry actions' }));
+    expect(await screen.findByText('Alpha Industries')).toBeVisible();
   });
 });

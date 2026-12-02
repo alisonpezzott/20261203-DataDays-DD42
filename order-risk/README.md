@@ -6,6 +6,22 @@ This is the workspace template the Rayfin Copilot plugin uses to build Fabric Ap
 The base is small on purpose: dynamic authentication, theming, an error boundary, and a welcome page that works inside or outside the Fabric portal after sign-in.
 Capabilities such as Power BI analytics and trusted server-side functions are added on demand with `npm run pack:add -- <pack>`.
 
+## Order Desk actions
+
+The order queue reads the semantic model without writing to it. Claims, escalations,
+notes, and resolutions are stored as `OrderAction` records in the app database;
+the signed-in account's email is displayed as the author's name. The latest
+non-note action determines an order's status, while its claim identifies its
+owner. Resolved orders are hidden by default, and the resolved-today count uses
+the viewer's local date.
+
+Claim records use a unique key based on the order ID, preventing two normal app
+claims for the same order from being saved concurrently. Any authenticated user
+can read actions and create actions under their own user ID; only the creator
+can update or delete an action, and its identity and claim key cannot be changed.
+Apply schema changes with `npx rayfin up db apply` after confirming the target;
+do not use `--force` without reviewing and approving potential data loss.
+
 ## Workspace layout
 
 The application is an npm workspace with one control root and three base packages:

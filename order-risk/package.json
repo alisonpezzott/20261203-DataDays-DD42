@@ -49,6 +49,7 @@
   "rayfinPacks": [
     "analytics",
     "connectors",
+    "data-modeling",
     "visuals"
   ]
 }

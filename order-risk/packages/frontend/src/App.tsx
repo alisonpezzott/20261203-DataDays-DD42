@@ -1,4 +1,5 @@
 import { DataGrid } from '@microsoft/fabric-datagrid';
+import type { GridColumnDef } from '@microsoft/fabric-datagrid';
 import { InteractionManager } from '@microsoft/fabric-interaction-manager';
 import {
   InteractionManagerProvider,
@@ -9,12 +10,17 @@ import type { VisualizationSpec } from '@microsoft/fabric-visuals';
 import type { InteractionEvent } from '@microsoft/fabric-visuals-core';
 import type { DataTable } from '@microsoft/fabric-visuals-core';
 import { Moon, RefreshCw, Sun } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { OrderActionKind, OrderActionRecord, OrderStatus } from '@rayfin-app/shared';
 
+import { OrderActionPanel } from '@/components/order-action-panel';
+import { useAuth } from '@/hooks/auth.context';
 import { useTheme } from '@/hooks/theme.context';
 import { useQueryFactoryTarget } from '@/hooks/use-query-factory-target';
 import { useSemanticModelQuery } from '@/hooks/use-semantic-model-query';
 import { toDataTable } from '@/lib/to-data-table';
+import { loadOrderActions, saveOrderAction, summarizeActions } from '@/lib/order-actions';
+import type { OrderState } from '@/lib/order-actions';
 import { atRiskKpisQuery, atRiskOrdersQuery, filteredAtRiskOrdersQuery } from '@/queries';
 import riskReasonsSpec from '@/queries/home/risk-reasons.json';
 
@@ -353,6 +359,76 @@ function DashboardBody({
 }) {
   const [filters, setFilters] = useState<OrderFilters>(EMPTY_FILTERS);
   const [gridVersion, setGridVersion] = useState(0);
+  const { session } = useAuth();
+  const user = session?.user;
+  const [actions, setActions] = useState<OrderActionRecord[]>([]);
+  const [actionLoading, setActionLoading] = useState(true);
+  const [actionsReady, setActionsReady] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [myOrders, setMyOrders] = useState(false);
+  const [showResolved, setShowResolved] = useState(false);
+  const [panel, setPanel] = useState<{ orderId: string; mode: 'notes' | 'escalate' | 'close' }>();
+  const actionStates = useMemo(() => summarizeActions(actions), [actions]);
+  const refreshActions = useCallback(() => (
+    loadOrderActions().then((loaded) => {
+      setActions(loaded);
+      setActionsReady(true);
+      setActionError('');
+      return loaded;
+    }, (error: unknown) => {
+      console.error('Failed to load order actions', error);
+      setActionError("Couldn't load order actions. Retry before acting on the queue.");
+      return undefined;
+    }).finally(() => setActionLoading(false))
+  ), []);
+  useEffect(() => { void refreshActions(); }, [refreshActions]);
+  const performAction = async (orderId: string, action: OrderActionKind, note?: string): Promise<boolean> => {
+    if (!user?.id || !user.email || user.email.length > 200 || user.id.length > 255 || !orderId || orderId.length > 20) {
+      setActionError("Can't save this action: the signed-in identity or order ID is missing or exceeds the supported length.");
+      return false;
+    }
+    setBusy(true);
+    try {
+      const latest = await refreshActions();
+      if (!latest) return false;
+      const state = summarizeActions(latest).get(orderId);
+      if (state?.status === 'Resolved' && action !== 'Note') {
+        setActionError('This order is already resolved. The queue has been refreshed.');
+        return false;
+      }
+      if (action === 'Claim' && state?.ownerId) {
+        setActionError('This order has already been claimed. The queue has been refreshed.');
+        return false;
+      }
+      const status: OrderStatus = action === 'Claim' ? 'In progress'
+        : action === 'Escalate' ? 'Escalated'
+          : action === 'Close' ? 'Resolved' : state?.status ?? 'Open';
+      await saveOrderAction({ orderId, action, status, ownerName: user.email, user_id: user.id, note });
+      const reloaded = await refreshActions();
+      if (!reloaded) {
+        setActionError('The action was saved, but the queue could not be refreshed. Retry loading actions.');
+        return false;
+      }
+      if (action !== 'Note') setPanel(undefined);
+      return true;
+    } catch (error) {
+      console.error('Failed to save order action', error);
+      await refreshActions();
+      setActionError("Couldn't save the action. The order may have changed; check the queue and try again.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const orderIds = useMemo(() => {
+    const index = getColumnIndex(ordersTable, 'order_id');
+    return new Set(ordersTable.rows.map((row) => row[index]).filter((value): value is string => typeof value === 'string'));
+  }, [ordersTable]);
+  const today = new Date().toDateString();
+  const currentStates = [...actionStates].filter(([orderId]) => orderIds.has(orderId)).map(([, state]) => state);
+  const escalatedCount = currentStates.filter((state) => state.status === 'Escalated').length;
+  const resolvedToday = [...actionStates.values()].filter((state) => state.status === 'Resolved' && state.resolvedAt?.toDateString() === today).length;
   const chartSource = useManagedInteractionSource('riskReasons');
   const filterOptions = useMemo(
     () => ({
@@ -402,6 +478,20 @@ function DashboardBody({
         />
       </section>
 
+      <section aria-label="Order action totals" className="flex flex-wrap gap-400 text-300 font-semibold text-card-foreground">
+        {actionLoading ? <span role="status">Loading order actions…</span> : actionError ? null : (
+          <>
+            <span>Escalated orders: {escalatedCount}</span>
+            <span>Resolved today: {resolvedToday}</span>
+          </>
+        )}
+      </section>
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-destructive/30 bg-card p-400 text-300 text-destructive">
+          {actionError}{' '}
+          <button className="font-semibold underline" disabled={busy} onClick={() => { setActionLoading(true); void refreshActions(); }} type="button">Retry actions</button>
+        </div>
+      )}
       <section
         aria-labelledby="filter-heading"
         className="rounded-xl border border-border bg-card p-400 sm:p-500"
@@ -420,15 +510,21 @@ function DashboardBody({
           </div>
           <button
             className="rounded-md px-300 py-200 text-200 font-semibold text-primary underline-offset-4 transition hover:bg-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
-            disabled={!Object.values(filters).some(Boolean) && chartSource.selections.length === 0}
+            disabled={!Object.values(filters).some(Boolean) && chartSource.selections.length === 0 && !myOrders && !showResolved}
             onClick={() => {
               setFilters(EMPTY_FILTERS);
+              setMyOrders(false);
+              setShowResolved(false);
               chartSource.onInteraction([{ action: 'clear' }]);
             }}
             type="button"
           >
             Clear filters
           </button>
+        </div>
+        <div className="mt-400 flex flex-wrap gap-400 text-300 text-card-foreground">
+          <label className="flex items-center gap-200"><input checked={myOrders} onChange={(event) => setMyOrders(event.target.checked)} type="checkbox" /> My orders</label>
+          <label className="flex items-center gap-200"><input checked={showResolved} onChange={(event) => setShowResolved(event.target.checked)} type="checkbox" /> Show resolved</label>
         </div>
         <div className="grid gap-300 sm:grid-cols-3">
           <FilterSelect
@@ -489,31 +585,105 @@ function DashboardBody({
         )}
       </section>
 
+      <div className={panel ? 'grid min-w-0 gap-400 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]' : 'min-w-0'}>
+      {actionsReady && (
       <OrdersGrid
+        actionStates={actionStates}
+        actionUnavailable={actionLoading || Boolean(actionError) || busy}
         key={gridVersion}
         filters={filters}
+        myOrders={myOrders}
+        onAction={(orderId, mode) => mode === 'claim' ? void performAction(orderId, 'Claim') : setPanel({ orderId, mode })}
         onRetry={() => setGridVersion((version) => version + 1)}
         ordersCount={ordersTable.rows.length}
+        showResolved={showResolved}
         theme={theme}
+        userId={user?.id}
       />
+      )}
+      {panel && (
+        <OrderActionPanel
+          key={`${panel.orderId}-${panel.mode}`}
+          busy={busy || actionLoading || Boolean(actionError)}
+          mode={panel.mode}
+          notes={actionStates.get(panel.orderId)?.notes ?? []}
+          onDismiss={() => setPanel(undefined)}
+          onSave={(note) => performAction(panel.orderId, panel.mode === 'notes' ? 'Note' : panel.mode === 'escalate' ? 'Escalate' : 'Close', note)}
+          orderId={panel.orderId}
+        />
+      )}
+      </div>
     </>
   );
 }
 
 function OrdersGrid({
+  actionStates,
+  actionUnavailable,
   filters,
+  myOrders,
+  onAction,
   onRetry,
   ordersCount,
+  showResolved,
   theme,
+  userId,
 }: {
+  actionStates: Map<string, OrderState>;
+  actionUnavailable: boolean;
   filters: OrderFilters;
+  myOrders: boolean;
+  onAction: (orderId: string, mode: 'claim' | 'escalate' | 'close' | 'notes') => void;
   onRetry: () => void;
   ordersCount: number;
+  showResolved: boolean;
   theme: ReturnType<typeof useCssTheme>;
+  userId?: string;
 }) {
   const result = useQueryFactoryTarget('ordersGrid', filteredAtRiskOrdersQuery, {});
   const orders = 'data' in result ? result.data : undefined;
-  const visibleOrders = useMemo(() => filterOrders(orders, filters), [orders, filters]);
+  const visibleOrders = useMemo(() => {
+    const filtered = filterOrders(orders, filters);
+    if (!filtered) return undefined;
+    const orderIndex = getColumnIndex(filtered, 'order_id');
+    return {
+      ...filtered,
+      columns: [...filtered.columns, { name: 'owner', displayName: 'Owner' }, { name: 'status', displayName: 'Status' }, { name: 'notes', displayName: 'Notes' }, { name: 'actions', displayName: 'Actions' }],
+      rows: filtered.rows.filter((row) => {
+        const state = actionStates.get(String(row[orderIndex]));
+        return (showResolved || state?.status !== 'Resolved') && (!myOrders || Boolean(userId && state?.ownerId === userId));
+      }).map((row) => {
+        const state = actionStates.get(String(row[orderIndex]));
+        return [...row, state?.owner ?? '', state?.status ?? 'Open', state?.notes.length ?? 0, ''];
+      }),
+    };
+  }, [orders, filters, actionStates, myOrders, showResolved, userId]);
+  const columns: GridColumnDef[] = (visibleOrders?.columns ?? []).map((column) => {
+    const id = column.name;
+    if (id === 'order_id') return {
+      id, header: column.displayName ?? id,
+      cellRenderer: (value) => <button className="font-semibold text-primary underline" onClick={(event) => { event.stopPropagation(); onAction(String(value), 'notes'); }} type="button">{value}</button>,
+    };
+    if (id === 'status') return {
+      id, header: 'Status',
+      cellRenderer: (value) => value === 'Escalated' ? <span className="rounded-full bg-destructive/10 px-200 py-100 font-semibold text-destructive">Escalated</span> : value,
+    };
+    if (id === 'actions') return {
+      id, header: 'Actions', minWidth: 240, sortable: false, filterable: false,
+      cellRenderer: (_value, row) => {
+        const orderId = String(row.order_id);
+        const state = actionStates.get(orderId);
+        if (state?.status === 'Resolved') return null;
+        const button = 'mr-200 font-semibold text-primary underline disabled:opacity-60';
+        return <span>
+          {!state?.ownerId && <button className={button} disabled={actionUnavailable} onClick={(event) => { event.stopPropagation(); onAction(orderId, 'claim'); }} type="button">Claim</button>}
+          <button className={button} disabled={actionUnavailable} onClick={(event) => { event.stopPropagation(); onAction(orderId, 'escalate'); }} type="button">Escalate</button>
+          <button className={button} disabled={actionUnavailable} onClick={(event) => { event.stopPropagation(); onAction(orderId, 'close'); }} type="button">Close</button>
+        </span>;
+      },
+    };
+    return { id, header: column.displayName ?? id };
+  });
   const invalidShape = orders && !hasColumns(orders, ORDER_COLUMNS);
 
   return (
@@ -545,13 +715,24 @@ function OrdersGrid({
         </div>
         {visibleOrders?.rows.length ? (
           <DataGrid
+            columns={columns}
             data={visibleOrders}
             defaultSort={[{ columnId: 'promised_date', direction: 'asc' }]}
             header={{
               title: 'At-risk order queue',
               subtitle: 'Review the next promised dates and their risk reasons.',
             }}
+            onInteraction={(events) => {
+              for (const event of events) {
+                if (event.action !== 'select') continue;
+                const predicate = event.selections.at(-1)?.predicates.find((item) => item.type === 'set' && item.fieldId === 'order_id');
+                if (predicate?.type !== 'set') continue;
+                const value = predicate.values[0];
+                if (value?.kind === 'value' && typeof value.value === 'string') onAction(value.value, 'notes');
+              }
+            }}
             pageSize={12}
+            selectableFields={['order_id']}
             theme={theme}
           />
         ) : (
