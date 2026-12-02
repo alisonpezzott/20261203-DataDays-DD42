@@ -8,7 +8,7 @@ SUMMARIZECOLUMNS(
   'orders'[risk_reason],
   'orders'[warehouse],
   'orders'[order_value],
-  FILTER('orders', 'orders'[at_risk] = TRUE())
+  /*__INTERACTION_FILTERS__*/FILTER('orders', 'orders'[at_risk] = TRUE())
 )
 ORDER BY
   'orders'[promised_date] ASC,

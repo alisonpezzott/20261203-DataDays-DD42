@@ -1,0 +1,26 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "description": "Loaded at-risk orders by risk reason",
+  "width": "container",
+  "height": "container",
+  "mark": "bar",
+  "encoding": {
+    "y": {
+      "field": "risk_reason",
+      "type": "nominal",
+      "title": "Risk reason",
+      "sort": "-x",
+      "axis": { "labelLimit": 200, "labelExpr": "datum.label === 'null' ? 'Unspecified' : datum.label" }
+    },
+    "x": {
+      "field": "order_count",
+      "type": "quantitative",
+      "title": "At-risk orders",
+      "axis": { "tickMinStep": 1, "format": "d" }
+    },
+    "tooltip": [
+      { "field": "risk_reason", "type": "nominal", "title": "Risk reason" },
+      { "field": "order_count", "type": "quantitative", "title": "Orders" }
+    ]
+  }
+}

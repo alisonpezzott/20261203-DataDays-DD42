@@ -1,10 +1,12 @@
 import type { DataQuery } from '@/lib/query-factory';
+import { insertInteractionFilters } from '@/lib/query-factory';
+import type { ManagedQueryFactoryParams } from '@microsoft/fabric-interaction-manager';
 
 import query from './at-risk-orders.dax?raw';
 
 export const atRiskOrdersQuery = {
   connection: 'orderrisk',
-  query,
+  query: insertInteractionFilters(query, [], '/*__INTERACTION_FILTERS__*/', 'beforeMeasures'),
   columnMetadata: {
     'orders[order_id]': {
       name: 'order_id',
@@ -43,3 +45,17 @@ export const atRiskOrdersQuery = {
     },
   },
 } satisfies DataQuery;
+
+export function filteredAtRiskOrdersQuery(
+  { interactionFilters = [] }: ManagedQueryFactoryParams = {}
+): DataQuery {
+  return {
+    ...atRiskOrdersQuery,
+    query: insertInteractionFilters(
+      query,
+      interactionFilters,
+      '/*__INTERACTION_FILTERS__*/',
+      'beforeMeasures'
+    ),
+  };
+}

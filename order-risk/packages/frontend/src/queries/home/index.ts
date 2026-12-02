@@ -1,2 +1,2 @@
 export { atRiskKpisQuery } from './at-risk-kpis';
-export { atRiskOrdersQuery } from './at-risk-orders';
+export { atRiskOrdersQuery, filteredAtRiskOrdersQuery } from './at-risk-orders';

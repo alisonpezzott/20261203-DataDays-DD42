@@ -1,13 +1,24 @@
 import { DataGrid } from '@microsoft/fabric-datagrid';
-import { KpiCard, useCssTheme } from '@microsoft/fabric-visuals';
+import { InteractionManager } from '@microsoft/fabric-interaction-manager';
+import {
+  InteractionManagerProvider,
+  useManagedInteractionSource,
+} from '@microsoft/fabric-interaction-manager/react';
+import { KpiCard, VegaVisual, useCssTheme } from '@microsoft/fabric-visuals';
+import type { VisualizationSpec } from '@microsoft/fabric-visuals';
+import type { InteractionEvent } from '@microsoft/fabric-visuals-core';
 import type { DataTable } from '@microsoft/fabric-visuals-core';
 import { Moon, RefreshCw, Sun } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useTheme } from '@/hooks/theme.context';
+import { useQueryFactoryTarget } from '@/hooks/use-query-factory-target';
 import { useSemanticModelQuery } from '@/hooks/use-semantic-model-query';
 import { toDataTable } from '@/lib/to-data-table';
-import { atRiskKpisQuery, atRiskOrdersQuery } from '@/queries';
+import { atRiskKpisQuery, atRiskOrdersQuery, filteredAtRiskOrdersQuery } from '@/queries';
+import riskReasonsSpec from '@/queries/home/risk-reasons.json';
+
+const riskReasonsChartSpec: VisualizationSpec = riskReasonsSpec as VisualizationSpec;
 
 type FilterField = 'priority' | 'warehouse' | 'risk_reason';
 
@@ -126,6 +137,23 @@ function filterOrders(
         return columnIndex >= 0 && row[columnIndex] === value;
       })
     ),
+  };
+}
+
+function countRiskReasons(table: DataTable): DataTable {
+  const index = getColumnIndex(table, 'risk_reason');
+  const counts = new Map<string | null, number>();
+  for (const row of table.rows) {
+    const value = row[index];
+    if (typeof value !== 'string' && value !== null) continue;
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return {
+    columns: [
+      { name: 'risk_reason', displayName: 'Risk reason' },
+      { name: 'order_count', displayName: 'At-risk orders', format: '#,0' },
+    ],
+    rows: [...counts].map(([reason, count]) => [reason, count]),
   };
 }
 
@@ -293,7 +321,39 @@ function DashboardContent({
   metrics: KpiMetrics;
   theme: ReturnType<typeof useCssTheme>;
 }) {
+  const [manager] = useState(() => new InteractionManager({
+    semanticModelId: '3c1b17f2-9ee9-4c03-bcbb-bf2e47c5fdb1',
+    fields: {
+      risk_reason: { table: 'orders', column: 'risk_reason', dataType: 'string' },
+    },
+    components: {
+      riskReasons: {
+        kind: 'visual',
+        selectableFields: ['risk_reason'],
+        receivesInteractionsByDefault: false,
+      },
+      ordersGrid: { kind: 'grid', selectableFields: [] },
+    },
+  }));
+  return (
+    <InteractionManagerProvider manager={manager}>
+      <DashboardBody metrics={metrics} ordersTable={ordersTable} theme={theme} />
+    </InteractionManagerProvider>
+  );
+}
+
+function DashboardBody({
+  ordersTable,
+  metrics,
+  theme,
+}: {
+  ordersTable: DataTable;
+  metrics: KpiMetrics;
+  theme: ReturnType<typeof useCssTheme>;
+}) {
   const [filters, setFilters] = useState<OrderFilters>(EMPTY_FILTERS);
+  const [gridVersion, setGridVersion] = useState(0);
+  const chartSource = useManagedInteractionSource('riskReasons');
   const filterOptions = useMemo(
     () => ({
       priority: getFilterOptions(ordersTable, 'priority'),
@@ -302,10 +362,16 @@ function DashboardContent({
     }),
     [ordersTable]
   );
-  const visibleOrders = useMemo(
-    () => filterOrders(ordersTable, filters),
+  const chartData = useMemo(
+    () => countRiskReasons(filterOrders(ordersTable, { ...filters, risk_reason: '' }) ?? ordersTable),
     [ordersTable, filters]
   );
+  const handleChartInteraction = (events: InteractionEvent[]) => {
+    chartSource.onInteraction(events);
+    if (events.some((event) => event.action === 'select')) {
+      setFilters((current) => ({ ...current, risk_reason: '' }));
+    }
+  };
 
   return (
     <>
@@ -354,8 +420,11 @@ function DashboardContent({
           </div>
           <button
             className="rounded-md px-300 py-200 text-200 font-semibold text-primary underline-offset-4 transition hover:bg-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
-            disabled={!Object.values(filters).some(Boolean)}
-            onClick={() => setFilters(EMPTY_FILTERS)}
+            disabled={!Object.values(filters).some(Boolean) && chartSource.selections.length === 0}
+            onClick={() => {
+              setFilters(EMPTY_FILTERS);
+              chartSource.onInteraction([{ action: 'clear' }]);
+            }}
             type="button"
           >
             Clear filters
@@ -383,19 +452,92 @@ function DashboardContent({
           <FilterSelect
             field="risk_reason"
             label="Risk reason"
-            onChange={(field, value) =>
-              setFilters((current) => ({ ...current, [field]: value }))
-            }
+            onChange={(field, value) => {
+              chartSource.onInteraction([{ action: 'clear' }]);
+              setFilters((current) => ({ ...current, [field]: value }));
+            }}
             options={filterOptions.risk_reason}
             value={filters.risk_reason}
           />
         </div>
       </section>
 
-      <section aria-label="At-risk orders">
+      <section aria-label="At-risk orders by risk reason" className="min-w-0">
+        {chartSource.error && (
+          <p role="alert" className="mb-300 text-300 text-destructive">
+            Couldn't apply the chart selection. Clear the selection and try again.
+          </p>
+        )}
+        {chartData.rows.length ? (
+          <VegaVisual
+            data={chartData}
+            header={{
+              title: 'At Risk Orders by risk reason',
+              subtitle: 'Loaded orders after priority and warehouse filters. Select a bar to filter the queue; select it again to clear.',
+            }}
+            onInteraction={handleChartInteraction}
+            selectableFields={chartSource.selectableFields}
+            selections={chartSource.selections}
+            spec={riskReasonsChartSpec}
+            style={{ height: Math.max(280, chartData.rows.length * 36 + 120) }}
+            theme={theme}
+          />
+        ) : (
+          <div className="rounded-xl border border-border bg-card p-400 text-300 text-muted-foreground">
+            No risk reasons to chart for the current priority and warehouse filters.
+          </div>
+        )}
+      </section>
+
+      <OrdersGrid
+        key={gridVersion}
+        filters={filters}
+        onRetry={() => setGridVersion((version) => version + 1)}
+        ordersCount={ordersTable.rows.length}
+        theme={theme}
+      />
+    </>
+  );
+}
+
+function OrdersGrid({
+  filters,
+  onRetry,
+  ordersCount,
+  theme,
+}: {
+  filters: OrderFilters;
+  onRetry: () => void;
+  ordersCount: number;
+  theme: ReturnType<typeof useCssTheme>;
+}) {
+  const result = useQueryFactoryTarget('ordersGrid', filteredAtRiskOrdersQuery, {});
+  const orders = 'data' in result ? result.data : undefined;
+  const visibleOrders = useMemo(() => filterOrders(orders, filters), [orders, filters]);
+  const invalidShape = orders && !hasColumns(orders, ORDER_COLUMNS);
+
+  return (
+      <section aria-label="At-risk orders" className="min-w-0">
+        {(result.status === 'error' || result.status === 'refresh-error' || invalidShape) && (
+          <div role="alert" className="mb-300 rounded-xl border border-destructive/30 bg-card p-400 text-300">
+            <p className="text-destructive">
+              Couldn't update the order queue. {result.status === 'refresh-error' && 'The displayed orders are stale.'}
+            </p>
+            <button className="mt-200 font-semibold text-primary underline" onClick={onRetry} type="button">
+              Retry queue
+            </button>
+          </div>
+        )}
+        {result.status === 'loading' ? (
+          <p role="status" className="text-300 text-muted-foreground">Loading order queue…</p>
+        ) : !orders || invalidShape ? null : (
+          <>
+        {result.status === 'refreshing' && (
+          <p role="status" className="mb-200 text-200 text-muted-foreground">Updating order queue; displayed orders may be stale.</p>
+        )}
         <div className="mb-300 flex flex-wrap items-baseline justify-between gap-200">
           <p className="text-200 font-semibold text-muted-foreground">
-            Showing {visibleOrders?.rows.length ?? 0} of {ordersTable.rows.length} flagged orders
+            Showing {visibleOrders?.rows.length ?? 0} of {ordersCount} flagged orders
           </p>
           <p className="text-200 text-muted-foreground">
             Oldest promised date first
@@ -422,8 +564,9 @@ function DashboardContent({
             </p>
           </div>
         )}
+          </>
+        )}
       </section>
-    </>
   );
 }
 
@@ -480,7 +623,7 @@ function App() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <DashboardHeader />
-      <main className="mx-auto grid max-w-7xl gap-600 px-400 py-600 sm:px-600 sm:py-800">
+      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-600 px-400 py-600 sm:px-600 sm:py-800">
         <section className="flex flex-col justify-between gap-400 sm:flex-row sm:items-end">
           <div>
             <p className="mb-200 text-200 font-bold uppercase tracking-widest text-primary">
