@@ -1,0 +1,44 @@
+id: order-risk
+name: order-risk
+version: 1.0.0
+services:
+  auth:
+    enabled: true
+    fabric:
+      enabled: true
+      externalEntraExchange: true
+    password:
+      enabled: false
+    allowedRedirectUris:
+      - http://localhost:5173
+      - http://localhost:5174
+      - http://127.0.0.1:5174
+      - https://dual-petal-49b69b751c-centralus.webapp.fabricapps.net
+  data:
+    enabled: false
+    path: packages/data
+    buildCommand: npm run build
+  staticHosting:
+    enabled: true
+    path: packages/frontend
+    folder: dist
+    buildCommand: npm run build:fabric
+    indexDocument: index.html
+    assetAccess: protected
+    embedded:
+      only: false
+  storage:
+    enabled: false
+  functions:
+    enabled: false
+connectors:
+  - name: orderrisk
+    type: fabric-semanticmodel
+    config:
+      workspaceId: d257b49e-211f-4036-ae4b-71c28af07a88
+      itemId: 3c1b17f2-9ee9-4c03-bcbb-bf2e47c5fdb1
+    auth:
+      type: delegated
+    version: "1"
+    operations:
+      - name: executeQuery

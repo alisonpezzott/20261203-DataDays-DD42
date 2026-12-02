@@ -1,0 +1,15 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+  'orders'[order_id],
+  'customers'[customer_name],
+  'orders'[priority],
+  'orders'[promised_date],
+  'orders'[days_to_promise],
+  'orders'[risk_reason],
+  'orders'[warehouse],
+  'orders'[order_value],
+  FILTER('orders', 'orders'[at_risk] = TRUE())
+)
+ORDER BY
+  'orders'[promised_date] ASC,
+  'orders'[order_id] ASC
