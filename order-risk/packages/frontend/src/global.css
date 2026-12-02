@@ -135,6 +135,7 @@
     /* Color tokens — dark theme */
     --color-background: #161b20;
     --color-foreground: #edf2f5;
+    --color-emphasis-foreground: var(--color-foreground);
 
     --color-card: #20272d;
     --color-card-foreground: #edf2f5;
