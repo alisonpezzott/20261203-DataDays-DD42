@@ -9,7 +9,7 @@ import { KpiCard, VegaVisual, useCssTheme } from '@microsoft/fabric-visuals';
 import type { VisualizationSpec } from '@microsoft/fabric-visuals';
 import type { InteractionEvent } from '@microsoft/fabric-visuals-core';
 import type { DataTable } from '@microsoft/fabric-visuals-core';
-import { Moon, RefreshCw, Sun } from 'lucide-react';
+import { CircleCheck, Flag, Moon, RefreshCw, Sun, UserRoundPlus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { OrderActionKind, OrderActionRecord, OrderStatus } from '@rayfin-app/shared';
 
@@ -662,7 +662,7 @@ function OrdersGrid({
     const id = column.name;
     if (id === 'order_id') return {
       id, header: column.displayName ?? id,
-      cellRenderer: (value) => <button className="font-semibold text-primary underline" onClick={(event) => { event.stopPropagation(); onAction(String(value), 'notes'); }} type="button">{value}</button>,
+      cellRenderer: (value) => <button className="rounded-md font-semibold text-primary underline underline-offset-4 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(event) => { event.stopPropagation(); onAction(String(value), 'notes'); }} type="button">{value}</button>,
     };
     if (id === 'status') return {
       id, header: 'Status',
@@ -674,11 +674,11 @@ function OrdersGrid({
         const orderId = String(row.order_id);
         const state = actionStates.get(orderId);
         if (state?.status === 'Resolved') return null;
-        const button = 'mr-200 font-semibold text-primary underline disabled:opacity-60';
-        return <span>
-          {!state?.ownerId && <button className={button} disabled={actionUnavailable} onClick={(event) => { event.stopPropagation(); onAction(orderId, 'claim'); }} type="button">Claim</button>}
-          <button className={button} disabled={actionUnavailable} onClick={(event) => { event.stopPropagation(); onAction(orderId, 'escalate'); }} type="button">Escalate</button>
-          <button className={button} disabled={actionUnavailable} onClick={(event) => { event.stopPropagation(); onAction(orderId, 'close'); }} type="button">Close</button>
+        const button = 'inline-grid icon-size-600 place-items-center rounded-md text-primary transition-colors enabled:hover:bg-accent enabled:hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60';
+        return <span className="inline-flex gap-100">
+          {!state?.ownerId && <button aria-label="Claim" title="Claim" className={button} disabled={actionUnavailable} onClick={(event) => { event.stopPropagation(); onAction(orderId, 'claim'); }} type="button"><UserRoundPlus aria-hidden="true" className="icon-size-200" /></button>}
+          <button aria-label="Escalate" title="Escalate" className={button} disabled={actionUnavailable} onClick={(event) => { event.stopPropagation(); onAction(orderId, 'escalate'); }} type="button"><Flag aria-hidden="true" className="icon-size-200" /></button>
+          <button aria-label="Close" title="Close" className={button} disabled={actionUnavailable} onClick={(event) => { event.stopPropagation(); onAction(orderId, 'close'); }} type="button"><CircleCheck aria-hidden="true" className="icon-size-200" /></button>
         </span>;
       },
     };

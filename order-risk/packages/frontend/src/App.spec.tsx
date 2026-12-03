@@ -168,6 +168,21 @@ describe('Order Desk', () => {
     expect(screen.getAllByRole('button', { name: 'Claim' })).toHaveLength(2);
   });
 
+  it('renders labeled icon actions and opens notes from the order ID', async () => {
+    render(<App />);
+    const orderId = await screen.findByRole('button', { name: 'SO-12192' });
+
+    for (const name of ['Claim', 'Escalate', 'Close']) {
+      const button = screen.getAllByRole('button', { name })[0];
+      expect(button).toHaveAttribute('title', name);
+      expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+      expect(button).not.toHaveTextContent(name);
+    }
+
+    fireEvent.click(orderId);
+    expect(screen.getByText('Order notes · SO-12192')).toBeVisible();
+  });
+
   it.each([
     ['Priority', 'Standard', 'Beta Publishing'],
     ['Warehouse', 'Seattle', 'Alpha Industries'],
