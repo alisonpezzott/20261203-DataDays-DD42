@@ -1,0 +1,152 @@
+table orders
+	lineageTag: a61c1b54-9d0c-487f-a72c-a46b4c1d5a8f
+	sourceLineageTag: [dbo].[orders]
+
+	/// Number of orders.
+	measure Orders = COUNTROWS(orders)
+		formatString: #,0
+		lineageTag: 7dfc31d8-511a-4b0a-bb6e-37013b04f8a6
+
+	/// Total value of orders, in US dollars.
+	measure 'Order Value' = SUM(orders[order_value])
+		formatString: $#,0
+		lineageTag: fcd96f87-bf0f-4ba0-b605-e2e93d14479f
+
+	/// Orders that haven't shipped yet.
+	measure 'Open Orders' = CALCULATE(COUNTROWS(orders), orders[status] = "Open")
+		formatString: #,0
+		lineageTag: 4e288832-e433-4cb2-84a4-00cbf807c968
+
+	/// Orders at risk of missing their promised date: not shipped and due within 3 days or already late, or shipped but past the promised date. Today is fixed at December 1, 2026.
+	measure 'At Risk Orders' = CALCULATE(COUNTROWS(orders), orders[at_risk] = TRUE())
+		formatString: #,0
+		lineageTag: b4648e25-88b7-494d-a0be-94282be48ad2
+
+	/// Value of the orders that are at risk.
+	measure 'At Risk Value' = CALCULATE([Order Value], orders[at_risk] = TRUE())
+		formatString: $#,0
+		lineageTag: bb3bb53a-9a15-413d-a3e1-7b5364e8aba0
+
+	/// At-risk orders that are marked Priority. Follow up on these first.
+	measure 'Priority At Risk' = CALCULATE([At Risk Orders], orders[priority] = "Priority")
+		formatString: #,0
+		lineageTag: 3abee203-2e45-4ecc-9fef-ee539b197212
+
+	/// Orders past their promised date that haven't been delivered.
+	measure 'Late Orders' = CALCULATE(COUNTROWS(orders), orders[days_to_promise] < 0, orders[status] <> "Delivered")
+		formatString: #,0
+		lineageTag: b9eaac98-b8d3-41f9-a0dd-310b53c6a589
+
+	/// Share of delivered orders that arrived on or before the promised date.
+	measure 'On-Time Rate' = DIVIDE(CALCULATE(COUNTROWS(orders), orders[on_time] = TRUE()), CALCULATE(COUNTROWS(orders), orders[status] = "Delivered"))
+		formatString: 0.0%
+		lineageTag: 414c9757-6b59-4ac9-b88d-ba721f43801c
+
+	column order_id
+		dataType: string
+		lineageTag: 8d236a90-fd6b-4a46-acb6-8fb06a5dd024
+		summarizeBy: none
+		sourceColumn: order_id
+
+	column customer_id
+		dataType: int64
+		lineageTag: cd309974-19e0-4103-a8a7-79dc307a5858
+		summarizeBy: count
+		sourceColumn: customer_id
+
+	column product_id
+		dataType: int64
+		lineageTag: 592e41a9-052b-44aa-99ca-5a2bb2fa0032
+		summarizeBy: count
+		sourceColumn: product_id
+
+	column order_date
+		dataType: dateTime
+		lineageTag: be76d6a6-2807-4778-9ce8-faa7b755e292
+		summarizeBy: none
+		sourceColumn: order_date
+
+	column promised_date
+		dataType: dateTime
+		lineageTag: 520747c8-2dab-49fa-802d-f19260ee2e98
+		summarizeBy: none
+		sourceColumn: promised_date
+
+	column quantity
+		dataType: int64
+		lineageTag: eaac323d-e7df-498c-947f-b028fb1b3b85
+		summarizeBy: sum
+		sourceColumn: quantity
+
+	column order_value
+		dataType: double
+		lineageTag: 098b25c5-b943-4691-a1cc-cc3889c1fc4a
+		summarizeBy: sum
+		sourceColumn: order_value
+
+	column priority
+		dataType: string
+		lineageTag: 11d9b07c-045f-469f-8eb0-42085b8d834f
+		summarizeBy: none
+		sourceColumn: priority
+
+	column warehouse
+		dataType: string
+		lineageTag: 5ec67a80-2a79-409d-9e86-247ab2d2336e
+		summarizeBy: none
+		sourceColumn: warehouse
+
+	column carrier
+		dataType: string
+		lineageTag: c65608ae-8540-4f3c-a274-3d61a59da302
+		summarizeBy: none
+		sourceColumn: carrier
+
+	column status
+		dataType: string
+		lineageTag: 6b0f65ed-6173-416b-9a34-b725009f054a
+		summarizeBy: none
+		sourceColumn: status
+
+	column shipped_date
+		dataType: dateTime
+		lineageTag: e44f0b1a-5e25-45ce-8363-fde44dc62a15
+		summarizeBy: none
+		sourceColumn: shipped_date
+
+	column delivered_date
+		dataType: dateTime
+		lineageTag: 977fe7c0-e5c9-49af-837c-ac51a2e8814c
+		summarizeBy: none
+		sourceColumn: delivered_date
+
+	column on_time
+		dataType: boolean
+		lineageTag: 9154ae5a-a409-4b85-98bd-4a929b665291
+		summarizeBy: none
+		sourceColumn: on_time
+
+	column days_to_promise
+		dataType: int64
+		lineageTag: 9a46b671-2b8c-4475-90b4-ea93ac2f4f92
+		summarizeBy: sum
+		sourceColumn: days_to_promise
+
+	column at_risk
+		dataType: boolean
+		lineageTag: 785ddfe9-776e-45ad-a04d-b986d32e3b4d
+		summarizeBy: none
+		sourceColumn: at_risk
+
+	column risk_reason
+		dataType: string
+		lineageTag: 36359fd6-60df-4432-96cd-db2edbd2f0b8
+		summarizeBy: none
+		sourceColumn: risk_reason
+
+	partition orders = entity
+		mode: directLake
+		source
+			entityName: orders
+			expressionSource: DL_Lakehouse
+

@@ -1,0 +1,12 @@
+relationship Relationship
+	fromColumn: orders.customer_id
+	toColumn: customers.customer_id
+
+relationship 'Relationship 1'
+	fromColumn: orders.product_id
+	toColumn: products.product_id
+
+relationship 'Relationship 2'
+	fromColumn: orders.order_date
+	toColumn: dates.date
+

@@ -1,0 +1,34 @@
+table products
+	lineageTag: 9be731ce-9495-4714-826c-413b4742cc5a
+	sourceLineageTag: [dbo].[products]
+
+	column product_id
+		dataType: int64
+		lineageTag: 35ece427-e409-4242-83ea-84412e8552c8
+		summarizeBy: count
+		sourceColumn: product_id
+
+	column product_name
+		dataType: string
+		lineageTag: f117b015-d713-4bb0-9faf-1d3c580ca297
+		summarizeBy: none
+		sourceColumn: product_name
+
+	column category
+		dataType: string
+		lineageTag: 5cae310b-1c51-497c-b8b3-baf3d4708a5a
+		summarizeBy: none
+		sourceColumn: category
+
+	column unit_price
+		dataType: double
+		lineageTag: 6592f8a4-ca18-4c6b-aaa7-63092635acf3
+		summarizeBy: sum
+		sourceColumn: unit_price
+
+	partition products = entity
+		mode: directLake
+		source
+			entityName: products
+			expressionSource: DL_Lakehouse
+

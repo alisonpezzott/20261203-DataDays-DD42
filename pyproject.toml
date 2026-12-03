@@ -1,0 +1,16 @@
+[project]
+name = "20261203-datadays-dd42"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Alison Pezzott", email = "58135934+alisonpezzott@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pyfabricops>=0.12.1",
+    "python-dotenv>=1.1.1",
+]
+
+[tool.uv]
+package = false

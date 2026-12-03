@@ -1,0 +1,40 @@
+table customers
+	lineageTag: fcca21e6-72bc-4013-92e6-65288786e8e2
+	sourceLineageTag: [dbo].[customers]
+
+	column customer_id
+		dataType: int64
+		lineageTag: 0002e911-29df-4ca9-8d7f-5f04c120161e
+		summarizeBy: count
+		sourceColumn: customer_id
+
+	column customer_name
+		dataType: string
+		lineageTag: 61829400-853d-4c06-bbd6-0e95a7266660
+		summarizeBy: none
+		sourceColumn: customer_name
+
+	column segment
+		dataType: string
+		lineageTag: 6f9ad26a-fd8f-4f5f-8ceb-fff6c5d86684
+		summarizeBy: none
+		sourceColumn: segment
+
+	column region
+		dataType: string
+		lineageTag: 449550d0-19bc-4a69-b56d-ca2553ad97af
+		summarizeBy: none
+		sourceColumn: region
+
+	column account_manager
+		dataType: string
+		lineageTag: b1f9afff-e6a7-411d-9a15-ba9977ba2e7d
+		summarizeBy: none
+		sourceColumn: account_manager
+
+	partition customers = entity
+		mode: directLake
+		source
+			entityName: customers
+			expressionSource: DL_Lakehouse
+

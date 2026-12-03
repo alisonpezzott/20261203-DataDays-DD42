@@ -1,0 +1,42 @@
+table dates
+	lineageTag: 5a88d935-9463-4329-8829-818035a3ed93
+	sourceLineageTag: [dbo].[dates]
+	dataCategory: Time
+
+	column date
+		dataType: dateTime
+		isKey
+		lineageTag: 27576f42-c52a-462b-9a3c-455e121b4e47
+		summarizeBy: none
+		sourceColumn: date
+
+	column year
+		dataType: int64
+		lineageTag: 932f7d97-e798-43de-b4f3-4fd2f678ee88
+		summarizeBy: sum
+		sourceColumn: year
+
+	column month
+		dataType: string
+		lineageTag: 1aa52e29-f82e-40b3-9304-1a4254e8574f
+		summarizeBy: none
+		sourceColumn: month
+
+	column month_number
+		dataType: int64
+		lineageTag: 26dfdbed-38b6-455a-8ab2-d4ba12603e6d
+		summarizeBy: sum
+		sourceColumn: month_number
+
+	column week_start
+		dataType: dateTime
+		lineageTag: 4f77cf1f-1dff-426d-b92e-f82c54eeb827
+		summarizeBy: none
+		sourceColumn: week_start
+
+	partition dates = entity
+		mode: directLake
+		source
+			entityName: dates
+			expressionSource: DL_Lakehouse
+
