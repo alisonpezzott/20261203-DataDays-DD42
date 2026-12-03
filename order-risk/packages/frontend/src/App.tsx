@@ -11,6 +11,7 @@ import type { InteractionEvent } from '@microsoft/fabric-visuals-core';
 import type { DataTable } from '@microsoft/fabric-visuals-core';
 import { CircleCheck, Flag, Moon, RefreshCw, Sun, UserRoundPlus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import type { OrderActionKind, OrderActionRecord, OrderStatus } from '@rayfin-app/shared';
 
 import { OrderActionPanel } from '@/components/order-action-panel';
@@ -25,6 +26,9 @@ import { atRiskKpisQuery, atRiskOrdersQuery, filteredAtRiskOrdersQuery } from '@
 import riskReasonsSpec from '@/queries/home/risk-reasons.json';
 
 const riskReasonsChartSpec: VisualizationSpec = riskReasonsSpec as VisualizationSpec;
+const ACTION_COLUMN_WIDTH = 136;
+// Match the grid's default minimum width for resizable columns.
+const MIN_GRID_COLUMN_WIDTH = 50;
 
 type FilterField = 'priority' | 'warehouse' | 'risk_reason';
 
@@ -225,7 +229,7 @@ function DashboardHeader() {
 
   return (
     <header className="border-b border-border bg-card">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-400 px-400 py-300 sm:px-600">
+      <div className="flex w-full items-center justify-between gap-400 px-400 py-300 sm:px-600">
         <div className="flex min-w-0 items-center gap-300">
           <div
             aria-hidden="true"
@@ -243,9 +247,6 @@ function DashboardHeader() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-300">
-          <span className="hidden items-center gap-200 rounded-full border border-border px-300 py-200 text-200 font-semibold text-muted-foreground md:inline-flex">
-            READ-ONLY MODEL
-          </span>
           <button
             aria-label={`Switch to ${isDark ? 'light' : 'dark'} theme`}
             className="grid icon-size-600 place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -669,7 +670,7 @@ function OrdersGrid({
       cellRenderer: (value) => value === 'Escalated' ? <span className="rounded-full bg-destructive/10 px-200 py-100 font-semibold text-destructive">Escalated</span> : value,
     };
     if (id === 'actions') return {
-      id, header: 'Actions', minWidth: 240, sortable: false, filterable: false,
+      id, header: 'Actions', width: ACTION_COLUMN_WIDTH, minWidth: ACTION_COLUMN_WIDTH, sortable: false, filterable: false,
       cellRenderer: (_value, row) => {
         const orderId = String(row.order_id);
         const state = actionStates.get(orderId);
@@ -684,6 +685,9 @@ function OrdersGrid({
     };
     return { id, header: column.displayName ?? id };
   });
+  const gridStyle: CSSProperties & { '--order-grid-min-width': string } = {
+    '--order-grid-min-width': `${ACTION_COLUMN_WIDTH + Math.max(0, columns.length - 1) * MIN_GRID_COLUMN_WIDTH}px`,
+  };
   const invalidShape = orders && !hasColumns(orders, ORDER_COLUMNS);
 
   return (
@@ -714,27 +718,30 @@ function OrdersGrid({
           </p>
         </div>
         {visibleOrders?.rows.length ? (
-          <DataGrid
-            columns={columns}
-            data={visibleOrders}
-            defaultSort={[{ columnId: 'promised_date', direction: 'asc' }]}
-            header={{
-              title: 'At-risk order queue',
-              subtitle: 'Review the next promised dates and their risk reasons.',
-            }}
-            onInteraction={(events) => {
-              for (const event of events) {
-                if (event.action !== 'select') continue;
-                const predicate = event.selections.at(-1)?.predicates.find((item) => item.type === 'set' && item.fieldId === 'order_id');
-                if (predicate?.type !== 'set') continue;
-                const value = predicate.values[0];
-                if (value?.kind === 'value' && typeof value.value === 'string') onAction(value.value, 'notes');
-              }
-            }}
-            pageSize={12}
-            selectableFields={['order_id']}
-            theme={theme}
-          />
+          <div style={gridStyle}>
+            <DataGrid
+              columns={columns}
+              containerRootClassName="[&_table]:min-w-[var(--order-grid-min-width)]"
+              data={visibleOrders}
+              defaultSort={[{ columnId: 'promised_date', direction: 'asc' }]}
+              header={{
+                title: 'At-risk order queue',
+                subtitle: 'Review the next promised dates and their risk reasons.',
+              }}
+              onInteraction={(events) => {
+                for (const event of events) {
+                  if (event.action !== 'select') continue;
+                  const predicate = event.selections.at(-1)?.predicates.find((item) => item.type === 'set' && item.fieldId === 'order_id');
+                  if (predicate?.type !== 'set') continue;
+                  const value = predicate.values[0];
+                  if (value?.kind === 'value' && typeof value.value === 'string') onAction(value.value, 'notes');
+                }
+              }}
+              pageSize={12}
+              selectableFields={['order_id']}
+              theme={theme}
+            />
+          </div>
         ) : (
           <div className="rounded-xl border border-dashed border-border bg-card px-400 py-800 text-center">
             <p className="font-heading text-400 font-semibold text-card-foreground">
@@ -804,7 +811,7 @@ function App() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <DashboardHeader />
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-600 px-400 py-600 sm:px-600 sm:py-800">
+      <main className="grid w-full grid-cols-1 gap-600 px-400 py-600 sm:px-600 sm:py-800">
         <section className="flex flex-col justify-between gap-400 sm:flex-row sm:items-end">
           <div>
             <p className="mb-200 text-200 font-bold uppercase tracking-widest text-primary">
